@@ -1098,7 +1098,7 @@ feature 时 `chrome://gpu` 的 `Skia Backend` 是 `GaneshVulkan`，客户端在�
 `/etc/mihomo/config.yaml`，其中 `external-controller: "0.0.0.0:9090"` 加 `external-ui: ui/xd`，
 于是 `http://127.0.0.1:9090/ui/` 直接提供 MetaCubeXD 面板——`/etc/mihomo/ui/xd` 就是那个面板的
 构建产物（Nuxt 静态站，8.1M，`<title>MetaCubeXD</title>`）。订阅来自 `config.yaml` 顶部的
-`#!MANAGED-CONFIG`（wgetcloud，10 天自动更新一次）。**`/etc/mihomo/ui` 不能删**，面板靠它。
+`#!MANAGED-CONFIG`（WgetCloud 声明 10 天刷新间隔，拉取仍受订阅中心五分钟开关限制）。**`/etc/mihomo/ui` 不能删**，面板靠它。
 
 那套「源码跑 Nuxt server 再派生子进程 mihomo」的 All-in-One 方案同时退役，它留下的三份
 残留这次清掉：
@@ -1149,12 +1149,12 @@ geodata**；本机生效的 `/etc/mihomo/geoip.metadb` 是手工放的。`clash-
 订阅链接（含用户 ID），正文另有 32 处 `password` / `uuid` / `secret` / `psk` 节点凭据。仓库是
 public，所以它和 `~/.gitconfig` 一样留在本机。
 
-能管的部分靠两种手段，区别在于**能否抵挡订阅覆盖**：
+能管的部分靠两种手段，区别在于是否随订阅刷新保留：
 
 | 手段 | 管什么 | 抗订阅覆盖 |
 | --- | --- | --- |
 | drop-in 里的命令行 flag | `external-controller`（`-ext-ctl`）、面板目录（`-ext-ui`）、配置目录（`-d`） | 是 |
-| `ExecStartPre` 补丁脚本 | `mixed-port`（mihomo 没有对应 flag，只能改文件） | 是（每次启动重打） |
+| `ExecStartPre` 补丁脚本 | `mixed-port` 和独立保存的本机规则 | 是（刷新和启动时补回） |
 | 直接改 `config.yaml` | 其余全部：`allow-lan`、`bind-address`、`mode`、`dns`… | 否 |
 
 **`config.yaml` 里的 `external-controller` / `external-ui` 已删除**，controller 地址与面板目录
@@ -1187,9 +1187,27 @@ ExecStartPre=+/usr/local/bin/mihomo-overlay
 是 `mihomo-bin`，它的 unit **没有** `User=`（本就以 root 跑），所以 `+` 在这里无害但不起作用；
 保留它是为了让两种包都成立。
 
-补丁脚本是仓库里的 `scripts/mihomo-overlay.sh`，装到 `/usr/local/bin/mihomo-overlay`。它只钉
-`mixed-port: 7890`——理由是与纳管的 `chrome-flags.conf` / `chromium-flags.conf` 强耦合，订阅
-若把端口换掉，浏览器代理会**整体断掉**且很难查。脚本幂等，键缺失时不凭空添加。
+补丁脚本是仓库里的 `scripts/mihomo-overlay.sh`，装到 `/usr/local/bin/mihomo-overlay`。它把
+`mixed-port` 固定为 `7890`，供纳管的 Chrome 和 Chromium 使用。某台机器有自己的分流规则时，
+将它们以 YAML 列表条目（每行 `- DOMAIN,...`）保存在 `/etc/mihomo/local-rules.list`。
+脚本把这些条目插到订阅 `rules:` 的顶部，标记已应用的块。更改独立文件后，下次同步订阅时生效。
+共用规则可在 WgetCloud 订阅中心维护。
+
+#### 多台机器一起刷新
+
+打开 WgetCloud 订阅开关后，从一台能 SSH 登录各台 Mihomo 主机的机器运行：
+
+```sh
+sh scripts/mihomo-sync.sh HOST_A HOST_B
+```
+
+各目标机需先将 `scripts/mihomo-subscription-apply.sh` 安装到
+`/usr/local/bin/mihomo-subscription-apply`，同时安装新版 overlay。调用者需要能通过
+`sudo -n` 读取旧订阅的文件头和调用目标机的刷新脚本。每次只下载一份订阅，通过 SSH 传输给各台，
+并核对它们仍使用同一个订阅链接。目标机校验传输和配置，合并本机规则，再替换运行配置。
+刷新脚本通过本机 `127.0.0.1:9090` 检查 Mihomo 控制器。服务启动失败时会恢复上一份配置，
+备份保存在 `/var/lib/mihomo-subscription/previous.yaml`。
+这份备份和订阅原文都含有凭据，留在机器上。
 
 面板（MetaCubeXD）**不由仓库部署**：mihomo 内置了这个能力——`external-ui` 指向的目录不存在时，
 它自己去 `MetaCubeX/metacubexd` 的 gh-pages 分支下载解压。临时实例 + 临时目录实测三点：

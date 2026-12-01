@@ -1,17 +1,18 @@
 #!/bin/sh
-# Pin the one setting the subscription must not be allowed to change: the
-# managed browser flags point at 7890, and mihomo has no command-line flag for
-# mixed-port while config.yaml is replaced wholesale on every manual
-# subscription refresh.
-#
-# Installed as /usr/local/bin/mihomo-overlay and run from ExecStartPre with a
-# "+" prefix so it runs as root: the service itself is User=mihomo and cannot
-# write its own root-owned config. See docs/design.md, the mihomo section.
+# Preserve the local port and rule overrides when the subscription is replaced.
+# ExecStartPre also reapplies these settings when the service starts.
 set -eu
 
-config=/etc/mihomo/config.yaml
+config=${1:-/etc/mihomo/config.yaml}
+rules=${config%/*}/local-rules.list
 [ -f "$config" ] || exit 0
 
 if ! grep -qx 'mixed-port: 7890' "$config"; then
   sed -i 's/^mixed-port:.*/mixed-port: 7890/' "$config"
+fi
+
+marker='# local-routing-overrides'
+if [ -s "$rules" ] && ! grep -Fxq "$marker" "$config"; then
+  grep -qx 'rules:' "$config"
+  sed -i -e "/^rules:\$/a $marker" -e "/^rules:\$/r $rules" "$config"
 fi
