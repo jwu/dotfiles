@@ -1,6 +1,6 @@
 # Tailscale
 
-这个仓库对 Tailscale 只做两件事：装它，和把「不该开的功能」钉死。**没有配置文件可纳管**——
+这个仓库负责安装和更新 Tailscale，并关闭 Tailscale SSH。**没有配置文件可纳管**——
 下面第一节就是为什么。踩过的坑在最后。
 
 ## 没有配置文件
@@ -50,6 +50,20 @@ $ tailscale set --ssh=false                                   ← exit 0，但�
 导致的，不是设计重复。
 
 `run_onchange_after_15` 在两个平台上都不会报错：macOS 上执行，Linux 上渲染为空。
+
+## 批量更新
+
+`scripts/fleet-update.py --apply` 的最后一步更新已检测到的 Tailscale。`--check` 只检查能否找到客户端，
+升级权限在 `--apply` 时检验。
+
+| 平台 | 更新方式 |
+| --- | --- |
+| macOS | Standalone App 升级到官方稳定版 PKG，需要免交互 sudo。App Store 版本需在 App Store 更新。 |
+| Windows | 在有管理员权限的 SSH 会话中，用 WinGet 静默升级已安装的 MSI。 |
+| Debian、QNAP、Synology | 使用 Tailscale 的 `tailscale update --yes`，需要 root 或免交互 sudo。NAS 拒绝 SSH 反向转发时，使用 NAS 自身的网络。 |
+| Arch | 对 pacman 安装的客户端，批量脚本报告该项需要随 `pacman -Syu` 升级，并返回失败状态以便在汇总中看到。 |
+
+如果 SSH 经过 Tailscale，升级重启服务时可能中断连接，因此这一步放在其他更新之后。
 
 ## Tailscale SSH 一律关闭
 

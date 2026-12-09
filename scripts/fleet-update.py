@@ -16,7 +16,7 @@ import tempfile
 from threading import Lock
 
 
-STEPS = ("dotfiles", "pi", "magpie", "herdr")
+STEPS = ("dotfiles", "pi", "magpie", "herdr", "tailscale")
 EXCLUDED = {"martin-vps", "martin-vps-us"}
 DIRECTORY = Path(__file__).resolve().parent
 OUTPUT_LOCK = Lock()
@@ -51,7 +51,7 @@ def herdr_release(architecture, proxy_port, download):
 
 
 def update_without_forwarding(ssh, options, name, results):
-    # Some NAS SSH servers refuse reverse forwards. Relay only the standalone Core release.
+    # Relay standalone Core locally and let the NAS updater use its own connection.
     probe = """
         PATH="$HOME/.local/bin:$HOME/.pi/agent/bin:$HOME/bin:$PATH"
         for tool in chezmoi pi magpie; do command -v "$tool" >/dev/null && exit 1; done
@@ -63,7 +63,7 @@ def update_without_forwarding(ssh, options, name, results):
     lines = detected.stdout.strip().splitlines()
     if detected.returncode or len(lines) != 2 or lines[0] not in {"x86_64", "aarch64"} or not lines[1].startswith("hc "):
         return results
-    for step in STEPS[:-1]:
+    for step in ("dotfiles", "pi", "magpie"):
         results[step] = "ABSENT"
     version, _ = herdr_release(lines[0], options.proxy_port, False)
     if options.mode == "check":
@@ -87,6 +87,17 @@ def update_without_forwarding(ssh, options, name, results):
         done = subprocess.run([*ssh, install], input=binary, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
         log(f"[{name}] {done.stdout.decode(errors='replace').strip()}")
         results["herdr"] = "OK" if done.returncode == 0 else f"FAILED ({done.returncode})"
+    setup = f"mode={options.mode}\nproxy=\ntailscale_only=1\n"
+    source = (DIRECTORY / "fleet-update.sh").read_text(encoding="utf-8")
+    done = subprocess.run([*ssh, "sh -s"], input=setup + source, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", timeout=240)
+    for line in done.stdout.splitlines():
+        if line.startswith("FLEET_RESULT tailscale "):
+            results["tailscale"] = line.split(maxsplit=2)[2]
+        else:
+            log(f"[{name}] {line}")
+    if done.returncode:
+        results["tailscale"] = f"SSH EXIT {done.returncode}"
     return results
 
 
@@ -132,7 +143,7 @@ def update_machine(machine, options):
                         log(f"[{name}] {line.rstrip()}")
                 status = process.wait()
         if forwarding_failed and status == 255 and probe.stdout.strip() == "Linux":
-            log(f"[{name}] Checking whether the Herdr-only fallback applies")
+            log(f"[{name}] Checking whether the NAS fallback applies")
             return update_without_forwarding(ssh, options, name, results)
         log(f"[{name}] SSH exit {status}")
         if status and all(value in {"OK", "ABSENT", "READY"} for value in results.values()):
@@ -154,7 +165,7 @@ def main():
     parser.add_argument("machines", nargs="*", help="exact Herdr machine names (default: all registered SSH machines)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", dest="mode", action="store_const", const="check", help="probe SSH, proxy and installed tools")
-    mode.add_argument("--apply", dest="mode", action="store_const", const="apply", help="run all four updates")
+    mode.add_argument("--apply", dest="mode", action="store_const", const="apply", help="run all five updates")
     parser.set_defaults(mode="check")
     parser.add_argument("--proxy-port", type=port, default=7890, help="local HTTP proxy port (default: 7890)")
     parser.add_argument("--remote-port", type=port, default=17897, help="temporary remote loopback port (default: 17897)")

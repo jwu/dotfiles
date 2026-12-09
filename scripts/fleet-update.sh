@@ -4,14 +4,11 @@ if ! command -v pi >/dev/null 2>&1; then
         if [ -x "$node_bin/pi" ]; then PATH="$node_bin:$PATH"; fi
     done
 fi
-export http_proxy="$proxy" https_proxy="$proxy" all_proxy="$proxy"
-export HTTP_PROXY="$proxy" HTTPS_PROXY="$proxy" ALL_PROXY="$proxy"
-export no_proxy=localhost,127.0.0.1,::1 NO_PROXY=localhost,127.0.0.1,::1 NODE_USE_ENV_PROXY=1
-export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.proxy GIT_CONFIG_VALUE_0="$proxy"
-
-if ! curl -fsSL --max-time 15 -o /dev/null https://registry.npmjs.org/; then
-    echo 'Could not reach npm through the SSH proxy' >&2
-    exit 1
+if [ -n "$proxy" ]; then
+    export http_proxy="$proxy" https_proxy="$proxy" all_proxy="$proxy"
+    export HTTP_PROXY="$proxy" HTTPS_PROXY="$proxy" ALL_PROXY="$proxy"
+    export no_proxy=localhost,127.0.0.1,::1 NO_PROXY=localhost,127.0.0.1,::1 NODE_USE_ENV_PROXY=1
+    export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.proxy GIT_CONFIG_VALUE_0="$proxy"
 fi
 
 update_dotfiles() {
@@ -59,6 +56,69 @@ update_herdr() (
     [ "$(herdr-core --version)" = "hc $version" ]
 )
 
+find_tailscale() {
+    for candidate in /Applications/Tailscale.app/Contents/MacOS/Tailscale \
+        /var/packages/Tailscale/target/bin/tailscale "$(command -v tailscale)"; do
+        if [ -x "$candidate" ]; then printf '%s\n' "$candidate"; return; fi
+    done
+    if [ -r /etc/config/qpkg.conf ] && command -v getcfg >/dev/null; then
+        package_dir=$(getcfg Tailscale Install_Path -f /etc/config/qpkg.conf)
+        if [ -n "$package_dir" ] && [ -x "$package_dir/tailscale" ]; then
+            printf '%s\n' "$package_dir/tailscale"
+        fi
+    fi
+}
+
+update_tailscale_macos() (
+    set -e
+    plist=/Applications/Tailscale.app/Contents/Info.plist
+    if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist" 2>/dev/null)" != io.tailscale.ipn.macsys ]; then
+        echo 'Tailscale: update this installation through its original distribution channel'
+        exit 1
+    fi
+    installed=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")
+    releases=https://pkgs.tailscale.com/stable
+    manifest=$(curl -fsSL --retry 2 --max-time 20 "$releases/?mode=json")
+    version=$(printf '%s' "$manifest" | plutil -extract MacZipsVersion raw -o - -)
+    printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+    if ! awk -v installed="$installed" -v latest="$version" 'BEGIN {
+        split(installed, have, "."); split(latest, want, ".")
+        for (i = 1; i <= 3; i++) {
+            if (have[i]+0 != want[i]+0) exit !(have[i]+0 < want[i]+0)
+        }
+        exit 1
+    }'; then
+        echo "Tailscale $installed is current"
+        exit 0
+    fi
+    temp=$(mktemp -d)
+    trap 'rm -rf "$temp"' EXIT
+    curl -fsSL --retry 2 --max-time 120 "$releases/Tailscale-$version-macos.pkg" -o "$temp/Tailscale.pkg"
+    spctl --assess --type install "$temp/Tailscale.pkg"
+    sudo -n /usr/sbin/installer -pkg "$temp/Tailscale.pkg" -target /
+    [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version" ]
+    echo "Tailscale $version"
+)
+
+update_tailscale() {
+    if [ "$(uname -s)" = Darwin ]; then
+        update_tailscale_macos
+        return
+    fi
+    if command -v pacman >/dev/null && pacman -Q tailscale >/dev/null 2>&1; then
+        echo 'Tailscale: update the Arch package with the next pacman -Syu'
+        return 1
+    fi
+    if [ "$(id -u)" -eq 0 ]; then
+        "$tailscale" update --yes || return
+    elif [ -n "$proxy" ]; then
+        sudo -n https_proxy="$proxy" http_proxy="$proxy" "$tailscale" update --yes || return
+    else
+        sudo -n "$tailscale" update --yes || return
+    fi
+    "$tailscale" version
+}
+
 run_step() {
     step=$1
     tool=$2
@@ -76,6 +136,17 @@ run_step() {
     printf 'FLEET_RESULT %s %s\n' "$step" "$result"
 }
 
+if [ "$tailscale_only" = 1 ]; then
+    tailscale=$(find_tailscale)
+    run_step tailscale "$tailscale"
+    exit 0
+fi
+
+if ! curl -fsSL --max-time 15 -o /dev/null https://registry.npmjs.org/; then
+    echo 'Could not reach npm through the SSH proxy' >&2
+    exit 1
+fi
+
 magpie=$(command -v magpie || true)
 if [ -z "$magpie" ] && [ -x /Applications/Magpie.app/Contents/MacOS/magpie ]; then
     magpie=/Applications/Magpie.app/Contents/MacOS/magpie
@@ -84,3 +155,5 @@ run_step dotfiles "$(command -v chezmoi)"
 run_step pi "$(command -v pi)"
 run_step magpie "$magpie"
 run_step herdr "$(command -v herdr-core)"
+tailscale=$(find_tailscale)
+run_step tailscale "$tailscale"

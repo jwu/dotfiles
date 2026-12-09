@@ -140,6 +140,18 @@ function Update-Herdr {
     } finally { Remove-Item -LiteralPath $temp -Recurse -Force }
 }
 
+function Update-Tailscale {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if (-not ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Tailscale MSI updates require an elevated SSH session'
+    }
+    winget.exe upgrade --id Tailscale.Tailscale --exact --silent --disable-interactivity --accept-source-agreements --accept-package-agreements --proxy $proxy
+    # 0x8A15002B is WinGet's no-applicable-update result.
+    if ($LASTEXITCODE -ne -1978335189) { Confirm-Native 'Tailscale upgrade' }
+    & $tailscale version
+    Confirm-Native 'Tailscale version'
+}
+
 function Invoke-Step($name, $tool, [scriptblock]$update) {
     if (-not $tool) { $result = 'ABSENT' }
     elseif ($mode -eq 'check') { "${name}: $tool"; $result = 'READY' }
@@ -161,3 +173,8 @@ Invoke-Step dotfiles (Get-Command chezmoi -ErrorAction SilentlyContinue).Source 
 Invoke-Step pi (Get-Command pi -ErrorAction SilentlyContinue).Source { Update-Pi }
 Invoke-Step magpie $magpie { Update-Magpie }
 Invoke-Step herdr $core { Update-Herdr }
+$tailscale = (Get-Command tailscale.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+if (-not $tailscale -and (Test-Path -LiteralPath "$env:ProgramFiles\Tailscale\tailscale.exe" -PathType Leaf)) {
+    $tailscale = "$env:ProgramFiles\Tailscale\tailscale.exe"
+}
+Invoke-Step tailscale $tailscale { Update-Tailscale }

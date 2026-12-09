@@ -114,12 +114,14 @@ python3 scripts/fleet-update.py --apply macbook-m5 khadas.win11
 ```
 
 默认是 `--check`，只探测 SSH、代理和已安装组件。`--apply` 依次快进 `jwu/dotfiles` 的 `main`、
-预览并应用 chezmoi、运行 `pi update --all`、更新 Magpie 和 Herdr Core。chezmoi 遇到本机文件冲突
-会报告错误，其他步骤仍会继续。Magpie 按它自己的更新流程等待正在处理的请求结束。
+预览并应用 chezmoi、运行 `pi update --all`、更新 Magpie 和 Herdr Core，最后更新 Tailscale。
+chezmoi 遇到本机文件冲突会报告错误，其他步骤仍会继续。Magpie 按它自己的更新流程等待正在处理的请求结束。
+Tailscale 按平台走各自的更新渠道，权限和 Arch 系统包的处理见 [Tailscale 更新](docs/tailscale.md#批量更新)。
 
 代理用每次 SSH 连接的临时转发，可用 `--proxy-port` 改本机端口。若 Linux NAS 禁止反向转发，
-且仅安装了 Herdr Core，脚本通过本机代理下载、核验并转交官方 Herdr Core 二进制。Windows 需要
-PowerShell 7。组件缺失显示 `ABSENT`，离线、失败或无法获得结果会让整个命令返回非零，可指定机器重试。
+且没有安装 chezmoi、Pi 和 Magpie，脚本通过本机代理下载、核验并转交官方 Herdr Core 二进制。
+NAS 上的 Tailscale 更新使用 NAS 自身的网络。Windows 需要 PowerShell 7。组件缺失显示 `ABSENT`，
+离线、失败或无法获得结果会让整个命令返回非零，可指定机器重试。
 
 改完配置源、准备提交之前：
 
