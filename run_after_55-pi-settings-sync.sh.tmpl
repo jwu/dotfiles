@@ -75,6 +75,15 @@ for key in MANAGED_KEYS:
         settings[key] = managed[key]
         synced.append(key)
 
+budget = managed["codemode"]["inlineBudget"]
+codemode = settings.get("codemode")
+if not isinstance(codemode, dict):
+    codemode = {}
+if codemode.get("inlineBudget") != budget:
+    codemode["inlineBudget"] = budget
+    settings["codemode"] = codemode
+    synced.append("codemode.inlineBudget")
+
 if not synced:
     raise SystemExit(0)
 
