@@ -85,7 +85,7 @@ dot_config/herdr-app/layouts/main-mine.json
 
 ## Sidebar mods：真源在它们自己的仓库
 
-`main-mine` 用到的两个 mod 不在本仓库里，真源是
+`main-mine` 用到的四个共享 mod 来自
 [jwu/herdr-sidebar-mods](https://github.com/jwu/herdr-sidebar-mods)：
 
 | Mod | 作用 |
@@ -93,12 +93,15 @@ dot_config/herdr-app/layouts/main-mine.json
 | `sidebar-spaces` | 机器头的 CPU sparkline / 内存 meter、工作区的 git tail（branch ▸ remote）、状态图标、紫色选中 |
 | `sidebar-agents` | 状态图标前置、2px 行距、同样的紫色选中 |
 | `pane-header` | pane 标题、可复制的终端 ID、工作目录和 Send back 按钮 |
+| `sheet-tabs-mine` | `main-mine` 的标签栏 |
+
+左下角的 `sidebar-workspace-status` 由 dotfiles 随布局一起部署，显示当前工作区的机器或 IP、Git 分支和 Herdr 设置入口。
 
 机器装哪个版本由 `.chezmoidata.toml` 的 `herdr.sidebarModsRev` 决定，默认 `main`：
 每次 apply 都从 `codeload.github.com/jwu/herdr-sidebar-mods/tar.gz/<REV>` 取一次包，
 所以 push 之后下一次 apply 就跟上，几台机器始终同版。`run_after_16-herdr-mods.sh.tmpl`
 管 macOS / Linux，`run_after_16-herdr-mods.ps1.tmpl` 管 Windows；两者解开后落到
-`~/.config/herdr-app/mods/`。解包后比较三个 mod 目录，内容一致就跳过安装。
+`~/.config/herdr-app/mods/`。解包后比较四个共享 mod 目录，内容一致就跳过安装。
 成功取包后仍会清理早先的 `spaces-mine` / `agents-mine`。headless 机器跳过（没有窗口可画）。
 
 用 `run_` 而不是 `run_onchange_`：onchange 只在模板内容变化时执行，跟 `main` 就再也

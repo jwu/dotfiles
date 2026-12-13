@@ -52,7 +52,7 @@ fi
 SRC="$TMP/herdr-sidebar-mods-$REV/mods"
 
 if [ ! -f "$SRC/sidebar-spaces/main.js" ] || [ ! -f "$SRC/sidebar-agents/main.js" ] ||
-    [ ! -f "$SRC/pane-header/main.js" ]; then
+    [ ! -f "$SRC/pane-header/main.js" ] || [ ! -f "$SRC/sheet-tabs-mine/main.js" ]; then
   echo "herdr sidebar mods: $REV is missing a mod" >&2
   exit 1
 fi
@@ -62,13 +62,14 @@ rm -rf "$MODS/spaces-mine" "$MODS/agents-mine"
 
 if diff -qr "$SRC/sidebar-spaces" "$MODS/sidebar-spaces" >/dev/null 2>&1 &&
     diff -qr "$SRC/sidebar-agents" "$MODS/sidebar-agents" >/dev/null 2>&1 &&
-    diff -qr "$SRC/pane-header" "$MODS/pane-header" >/dev/null 2>&1; then
+    diff -qr "$SRC/pane-header" "$MODS/pane-header" >/dev/null 2>&1 &&
+    diff -qr "$SRC/sheet-tabs-mine" "$MODS/sheet-tabs-mine" >/dev/null 2>&1; then
   exit 0
 fi
 
 mkdir -p "$MODS"
-rm -rf "$MODS/sidebar-spaces" "$MODS/sidebar-agents" "$MODS/pane-header"
-cp -R "$SRC/sidebar-spaces" "$SRC/sidebar-agents" "$SRC/pane-header" "$MODS/"
+rm -rf "$MODS/sidebar-spaces" "$MODS/sidebar-agents" "$MODS/pane-header" "$MODS/sheet-tabs-mine"
+cp -R "$SRC/sidebar-spaces" "$SRC/sidebar-agents" "$SRC/pane-header" "$SRC/sheet-tabs-mine" "$MODS/"
 
 echo "installed sidebar mods at $REV"
 {{ end -}}
