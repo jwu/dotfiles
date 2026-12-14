@@ -341,7 +341,7 @@ schema 归各扩展自己（pi-ask 是 `src/config/schema.ts` 里的 zod），�
 Linux / macOS / Windows 共用一份（见「脚本层」）。
 
 非托管键的取值仍是**新机器的初始值**：`create_settings.json.tmpl` 的 `defaultProvider` /
-`defaultModel` / `defaultThinkingLevel` 给新机器一个 deepseek 起点，之后跟着 `/model` 走。
+`defaultModel` 让新机器默认使用 `magpie` 的 `codex/gpt-6.3-astra`，不预设全局 `defaultThinkingLevel`，之后跟着 `/model` 走。
 `extensions` 默认为空。`packages` 中的 `npm:@johnnywu/pi-config` 提供扩展，pi 安装发布包时
 也会安装其依赖 `@johnnywu/pi-agent-profiles`。日常用 `pi update --all` 一起更新 pi 与扩展包。
 内置 MCP 保持启用：`pi-mcp-adapter` 退役后 `/mcp` 归内核，server 定义落在
