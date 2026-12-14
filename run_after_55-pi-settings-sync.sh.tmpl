@@ -37,7 +37,6 @@ import sys
 # Keys the dotfiles own. Everything else in settings.json belongs to pi or to this machine.
 MANAGED_KEYS = (
     "$schema",
-    "extensions",
     "packages",
     "defaultTools",
     "theme",
@@ -74,6 +73,40 @@ for key in MANAGED_KEYS:
     if settings.get(key) != managed[key]:
         settings[key] = managed[key]
         synced.append(key)
+
+# A fresh install may not have pi-config yet. Leave discovery enabled until it does.
+loader = os.path.join(os.path.dirname(path), "npm/node_modules/@johnnywu/pi-config/extensions/local-orca-extensions.ts")
+extensions = settings.get("extensions", [])
+if isinstance(extensions, list):
+    rules = ["-~/.pi/agent/extensions/" + name for name in (
+        "orca-agent-status.ts", "orca-prefill.ts", "orca-titlebar-spinner.ts",
+    )]
+    merged = [entry for entry in extensions if entry not in rules]
+    if os.path.isfile(loader) and "npm:@johnnywu/pi-config" in settings["packages"]:
+        merged.extend(rules)
+    if merged != extensions:
+        settings["extensions"] = merged
+        synced.append("extensions")
+else:
+    print("    pi settings: expected an extensions array; left it untouched", file=sys.stderr)
+
+# Keep local skill sources and replace previous absolute exclusions in place.
+skills = settings.get("skills", [])
+if isinstance(skills, list):
+    merged = list(skills)
+    for rule in managed["skills"]:
+        legacy = "-" + os.path.expanduser(rule[1:])
+        if legacy in merged:
+            if rule not in merged:
+                merged[merged.index(legacy)] = rule
+            merged = [entry for entry in merged if entry != legacy]
+        if rule not in merged:
+            merged.append(rule)
+    if merged != skills:
+        settings["skills"] = merged
+        synced.append("skills")
+else:
+    print("    pi settings: expected a skills array; left it untouched", file=sys.stderr)
 
 budget = managed["codemode"]["inlineBudget"]
 codemode = settings.get("codemode")

@@ -321,8 +321,11 @@ git 先读 XDG 那份、再读 `~/.gitconfig`，后者覆盖前者，所以个�
 
 代价是源与磁盘会漂移，所以跨机器必须一致的那几个键另走一条**字段级**通道：
 `run_after_55-pi-settings-sync.sh.tmpl` 每次 apply 渲染 `create_settings.json.tmpl`，把
-`$schema`、`extensions`、`packages`、`defaultTools`、`theme`、`tuiMode`、`quietStartup`、
-`defaultProjectTrust`、`hideThinkingBlock`、`codemode.inlineBudget` 合并进已存在的文件，
+`$schema`、`packages`、`defaultTools`、`theme`、`tuiMode`、`quietStartup`、
+`defaultProjectTrust`、`hideThinkingBlock`、`codemode.inlineBudget` 合并进已存在的文件。
+`skills` 只合并三条 `-~/.agents/skills/…/SKILL.md` 排除规则，并替换当前用户旧的绝对路径写法。
+Pi 展开 `~`，由 `@johnnywu/pi-config` 的 `local-orca-skills` 在 Orca 会话里按需加载原文件。
+其他技能来源和规则保持原顺序，
 其余键（`defaultProvider` / `defaultModel` / `defaultThinkingLevel` / `lastChangelogVersion`，
 以及 pi 或扩展以后新加的任何键）原样保留。合并是幂等的：内容一致就不写盘，所以既不在
 mtime 上与 pi 抢文件，也不留下非空的 `chezmoi diff`。
@@ -342,11 +345,18 @@ Linux / macOS / Windows 共用一份（见「脚本层」）。
 
 非托管键的取值仍是**新机器的初始值**：`create_settings.json.tmpl` 的 `defaultProvider` /
 `defaultModel` 让新机器默认使用 `magpie` 的 `codex/gpt-6.3-astra`，不预设全局 `defaultThinkingLevel`，之后跟着 `/model` 走。
-`extensions` 默认为空。`packages` 中的 `npm:@johnnywu/pi-config` 提供扩展，pi 安装发布包时
+`extensions` 初始为空。macOS / Linux 的同步脚本只管理三条精确排除规则，保留其他本机条目。
+在 `~/.pi/agent/npm/node_modules/@johnnywu/pi-config/extensions/local-orca-extensions.ts`
+可用时，脚本为 `~/.pi/agent/extensions/` 下的 `orca-agent-status.ts`、`orca-prefill.ts`、
+`orca-titlebar-spinner.ts` 各写入一条以 `-~/` 开头的规则。加载器仅在
+`ORCA_STRUCTURED_SESSION` 或 `ORCA_TERMINAL_HANDLE` 有值时导入已排除的原文件。
+Orca 继续维护原文件。首次安装 pi-config 后再同步一次才启用隔离。加载器缺失时再次同步会撤销
+这三条规则，恢复默认发现。Windows 没有此同步脚本，保持默认发现。
+
+`packages` 中的 `npm:@johnnywu/pi-config` 提供扩展，pi 安装发布包时
 也会安装其依赖 `@johnnywu/pi-agent-profiles`。日常用 `pi update --all` 一起更新 pi 与扩展包。
 内置 MCP 保持启用：`pi-mcp-adapter` 退役后 `/mcp` 归内核，server 定义落在
-`~/.pi/agent/mcp.json`（源 `create_mcp.json`），依据见 pi 文档 `mcp.md`。`extensions` 与
-`packages` 都是托管键的一部分，所以这条迁移对已有机器同样生效。细节见「pi-mcp-adapter
+`~/.pi/agent/mcp.json`（源 `create_mcp.json`），依据见 pi 文档 `mcp.md`。`packages` 由同步脚本托管，所以这条迁移对已有机器同样生效。细节见「pi-mcp-adapter
 退役，改用内置 MCP」。
 
 `packages` 自 2026-09-30 起是**托管键**，源里的列表就是每台机器上的列表：源里存的是 npm
