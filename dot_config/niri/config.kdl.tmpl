@@ -138,6 +138,19 @@ window-rule {
     open-floating true
 }
 
+{{- $waydroid := eq .chezmoi.hostname "archlinux-macbook" }}
+{{ if $waydroid }}
+// Float individual Android apps and fullscreen the complete desktop.
+window-rule {
+    match app-id=r#"^waydroid\."#
+    open-floating true
+}
+
+window-rule {
+    match app-id=r#"^Waydroid$"#
+    open-fullscreen true
+}
+{{ end }}
 // waybar-watch bounces waybar when an output is missing its bar: on lock/wake
 // waybar 0.15 otherwise keeps only the eDP-1 bar and never recreates the DP-2
 // one. See docs/waybar.md.
@@ -154,7 +167,8 @@ binds {
     Mod+Return { spawn "ghostty"; }
     Mod+Shift+Return { spawn "~/.local/bin/niri-open-terminal-below"; }
     Mod+E { spawn "nautilus"; }
-    Mod+Space { spawn "fuzzel"; }
+    Mod+Space { spawn "fuzzel"; }{{ if and $waydroid (stat (joinPath .chezmoi.homeDir ".local/bin/waydroid-apps")) }}
+    Mod+Shift+D { spawn "~/.local/bin/waydroid-apps"; }{{ end }}
     Ctrl+Space { spawn "fcitx5-remote" "-t"; }
 
     // These match the active Hyprland Lua bindings.
