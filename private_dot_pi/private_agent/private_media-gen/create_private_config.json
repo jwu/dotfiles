@@ -1,0 +1,26 @@
+{
+  "outputDir": "generated",
+  "timeoutMs": 180000,
+  "maxConcurrent": 2,
+  "inlineImages": 4,
+  "defaultModels": {
+    "image_gen": "gpt-image-2",
+    "video_gen": "grok-imagine-video-1.5"
+  },
+  "defaultProviders": {
+    "gpt-image-2": [
+      "magpie/codex",
+      "codex",
+      "magpie/openai",
+      "openai"
+    ],
+    "gpt-image-*": [
+      "magpie/openai",
+      "openai"
+    ],
+    "grok-*": [
+      "magpie/xai",
+      "grok"
+    ]
+  }
+}

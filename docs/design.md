@@ -376,9 +376,10 @@ pi-ask 和 pi-animations 先前按「排除」处理（诱因是 `pi-config` 的
 上游有更新时在 `~/dev/pi-ask` 里 `git fetch upstream && git rebase upstream/main`，
 再升版本发布到 npm，新机器就装到新版。
 
-`@johnnywu/pi-image-gen` 不同：它没有上游，就是本仓库作者写的扩展，仓库在
-`~/dev/pi-image-gen`。本机原先写的是本地路径，2026-10-01 起改为按包名入源，那份本地路径
-会在下一次 apply 时被同步脚本覆盖成 `npm:@johnnywu/pi-image-gen`。
+`@johnnywu/pi-media-gen`（原 `@johnnywu/pi-image-gen`）的 `media-gen/config.json` 用
+`private_media-gen/create_private_config.json` 提供初始值。新机器默认用 `gpt-image-2` 生图、
+`grok-imagine-video-1.5` 生成视频，渠道顺序由 `defaultProviders` 指定。已有配置由扩展维护，
+后续 apply 保留本机选择。凭据 `auth.json` 和探测缓存 `catalog.json` 不入库。
 
 ### 项目级：仓库根的 `.pi/`
 
