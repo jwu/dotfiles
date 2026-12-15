@@ -9,9 +9,9 @@
   },
   "defaultProviders": {
     "gpt-image-2": [
+      "magpie/openai",
       "magpie/codex",
       "codex",
-      "magpie/openai",
       "openai"
     ],
     "gpt-image-*": [
