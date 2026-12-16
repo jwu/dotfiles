@@ -1,7 +1,8 @@
 #!/bin/bash
-# Install the applespi resume hook, so the Apple SPI touchpad does not stay dead
-# until the next reboot. Root only, idempotent: bootstrap/arch.sh calls it during
-# provisioning, and it can be re-run on a provisioned machine. See docs/suspend.md.
+# Install the applespi recovery hooks, so the Apple SPI touchpad does not stay
+# dead until the next reboot. Root only, idempotent: bootstrap/arch.sh calls it
+# during provisioning, and it can be re-run on a provisioned machine. See
+# docs/suspend.md.
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -18,6 +19,7 @@ fi
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 install -m 0755 "$here/applespi-reset.sh" /usr/local/bin/applespi-reset
+install -m 0755 "$here/applespi-watchdog.sh" /usr/local/bin/applespi-watchdog
 
 # systemd-sleep runs this after resume. The delay lets niri and the locker take
 # input first: a rebind removes the built-in keyboard for a moment, and losing
@@ -33,4 +35,25 @@ exit 0
 EOF
 chmod 0755 /usr/lib/systemd/system-sleep/applespi-reset
 
-echo "    applespi resume hook installed"
+# The same state-machine wedge also happens without a suspend, so watch the
+# kernel log and rebind on a burst of bad touchpad packets. See
+# /usr/local/bin/applespi-watchdog and docs/suspend.md.
+cat > /etc/systemd/system/applespi-watchdog.service << 'EOF'
+[Unit]
+Description=Rebind applespi when it starts rejecting every touchpad packet
+After=systemd-journald.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/applespi-watchdog
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable applespi-watchdog.service
+systemctl restart applespi-watchdog.service
+
+echo "    applespi resume hook and watchdog installed"

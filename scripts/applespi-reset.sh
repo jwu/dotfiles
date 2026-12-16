@@ -1,7 +1,8 @@
 #!/bin/bash
-# Rebind applespi so its protocol state machine starts over. A resume can leave
-# it reading the multitouch-init reply as touchpad data, after which every
-# packet fails the length check and the touchpad goes dead. Root only; installed
+# Rebind applespi so its protocol state machine starts over. A resume (or an
+# interleaved init reply) can leave it reading the multitouch-init reply as
+# touchpad data, after which every packet fails the length check and the
+# touchpad goes dead. Root only; installed
 # as /usr/local/bin/applespi-reset. See docs/suspend.md.
 set -euo pipefail
 
