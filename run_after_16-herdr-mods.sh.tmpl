@@ -1,23 +1,70 @@
 {{ if and (ne .chezmoi.os "windows") (not (index . "headless")) -}}
 #!/bin/bash
-# The sidebar mods for the Herdr app live in their own public repository
-# (jwu/herdr-sidebar-mods), which is their source of truth; this script installs
-# the ref in .chezmoidata.toml on every apply, so `main` keeps each machine on
-# the latest push and a SHA pins one. The Windows installer reads the same
-# value. The layout that points at them is dot_config/herdr-app/layouts/.
-# See docs/herdr.md.
+# Install the shared Herdr bundle on every apply. See docs/herdr.md.
 set -euo pipefail
 
 REV="{{ .herdr.sidebarModsRev }}"
 
-MODS="$HOME/.config/herdr-app/mods"
+ROOT="$HOME/.config/herdr-app"
+MODS="$ROOT/mods"
+names=({{ .herdr.mods | join " " }})
+files=({{ .herdr.files | join " " }})
+
+complete() {
+  local name file
+  for name in "${names[@]}"; do
+    [ -f "$1/mods/$name/main.js" ] && [ -f "$1/mods/$name/mod.json" ] || return 1
+  done
+  for file in "${files[@]}"; do
+    [ -f "$1/$file" ] || return 1
+  done
+}
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shared.json is the app's click state, so the layout cannot live in the source
-# tree. Seed it once instead: without this a new machine stays on the built-in
-# `main` and the modded sidebar looks missing. The marker keeps later applies
-# from undoing a layout the user picked by hand. See docs/herdr.md.
+# codeload serves the archive directly; github.com/.../archive/... only 302s to
+# it, and that first hop is blocked on some networks. See docs/herdr.md.
+# This runs on every apply, so a slow network must not hold the apply for long.
+if ! curl -fsSL --connect-timeout 10 --max-time 90 \
+    "https://codeload.github.com/jwu/herdr-sidebar-mods/tar.gz/$REV" -o "$TMP/mods.tar.gz" \
+  || ! tar -xzf "$TMP/mods.tar.gz" -C "$TMP"; then
+  # Offline: an installed copy stays as it is, and the apply still finishes.
+  if complete "$ROOT"; then
+    echo "herdr sidebar mods: could not fetch $REV, keeping the installed copy" >&2
+    exit 0
+  fi
+  echo "herdr sidebar mods: could not fetch $REV" >&2
+  exit 1
+fi
+SRC="$TMP/herdr-sidebar-mods-$REV"
+if ! complete "$SRC"; then
+  if complete "$ROOT"; then
+    echo "herdr: incomplete bundle at $REV, keeping the installed copy" >&2
+    exit 0
+  fi
+  echo "herdr: incomplete bundle at $REV" >&2
+  exit 1
+fi
+
+mkdir -p "$MODS" "$ROOT/layouts" "$ROOT/themes"
+rm -rf "$MODS/spaces-mine" "$MODS/agents-mine"
+for name in "${names[@]}"; do
+  # Herdr generates editor files even when the archive omits them.
+  if ! diff -qr -x gpui-kit.d.ts -x jsconfig.json "$SRC/mods/$name" "$MODS/$name" >/dev/null 2>&1; then
+    rm -rf "$MODS/$name"
+    cp -R "$SRC/mods/$name" "$MODS/"
+    echo "installed $name at $REV"
+  fi
+done
+for file in "${files[@]}"; do
+  if ! cmp -s "$SRC/$file" "$ROOT/$file"; then
+    cp "$SRC/$file" "$ROOT/$file"
+    echo "installed $file at $REV"
+  fi
+done
+
+# Seed only after the layout and its dependencies exist.
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-sidebar-mods"
 MARK="$STATE/layout-initialized"
 SHARED="$HOME/.config/herdr-app/shared.json"
@@ -34,42 +81,4 @@ if [ ! -e "$MARK" ] && [ -f "$SHARED" ] && command -v jq >/dev/null 2>&1; then
     : >"$MARK"
   fi
 fi
-
-# codeload serves the archive directly; github.com/.../archive/... only 302s to
-# it, and that first hop is blocked on some networks. See docs/herdr.md.
-# This runs on every apply, so a slow network must not hold the apply for long.
-if ! curl -fsSL --connect-timeout 10 --max-time 90 \
-    "https://codeload.github.com/jwu/herdr-sidebar-mods/tar.gz/$REV" -o "$TMP/mods.tar.gz" \
-  || ! tar -xzf "$TMP/mods.tar.gz" -C "$TMP"; then
-  # Offline: an installed copy stays as it is, and the apply still finishes.
-  if [ -f "$MODS/sidebar-agents/main.js" ]; then
-    echo "herdr sidebar mods: could not fetch $REV, keeping the installed copy" >&2
-    exit 0
-  fi
-  echo "herdr sidebar mods: could not fetch $REV" >&2
-  exit 1
-fi
-SRC="$TMP/herdr-sidebar-mods-$REV/mods"
-
-if [ ! -f "$SRC/sidebar-spaces/main.js" ] || [ ! -f "$SRC/sidebar-agents/main.js" ] ||
-    [ ! -f "$SRC/pane-header/main.js" ] || [ ! -f "$SRC/sheet-tabs-mine/main.js" ]; then
-  echo "herdr sidebar mods: $REV is missing a mod" >&2
-  exit 1
-fi
-
-# Names these replaced before they moved to the shared repository.
-rm -rf "$MODS/spaces-mine" "$MODS/agents-mine"
-
-if diff -qr "$SRC/sidebar-spaces" "$MODS/sidebar-spaces" >/dev/null 2>&1 &&
-    diff -qr "$SRC/sidebar-agents" "$MODS/sidebar-agents" >/dev/null 2>&1 &&
-    diff -qr "$SRC/pane-header" "$MODS/pane-header" >/dev/null 2>&1 &&
-    diff -qr "$SRC/sheet-tabs-mine" "$MODS/sheet-tabs-mine" >/dev/null 2>&1; then
-  exit 0
-fi
-
-mkdir -p "$MODS"
-rm -rf "$MODS/sidebar-spaces" "$MODS/sidebar-agents" "$MODS/pane-header" "$MODS/sheet-tabs-mine"
-cp -R "$SRC/sidebar-spaces" "$SRC/sidebar-agents" "$SRC/pane-header" "$SRC/sheet-tabs-mine" "$MODS/"
-
-echo "installed sidebar mods at $REV"
 {{ end -}}

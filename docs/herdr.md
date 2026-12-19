@@ -44,8 +44,8 @@ Linux 那份走 `run_onchange_before_14-herdr.sh.tmpl`，与 scrapling、dev-run
 | 文件 | 权限 | 位置 | 谁写 |
 | --- | --- | --- | --- |
 | `settings.json` | 0644 | 三平台 `~/.config/herdr-app/` | Herdr app：Settings 保存时自动写，保存即热重载 |
-| `themes/<name>.json` | 0644 | 三平台 `~/.config/herdr-app/themes/` | 自己写；`atom-one-dark.json`、`win98.json` 由 app 重写 |
-| `layouts/<name>.json` | 0644 | 三平台 `~/.config/herdr-app/layouts/` | 内置的 `main`、`terminals`、`win98` 每次启动整份替换；`terminals-one-half-dark.json`、`main-mine.json` 是源里的 clone |
+| `themes/<name>.json` | 0644 | 三平台 `~/.config/herdr-app/themes/` | `one-half-dark.json` 由共享仓库提供；`atom-one-dark.json`、`win98.json` 由 app 重写 |
+| `layouts/<name>.json` | 0644 | 三平台 `~/.config/herdr-app/layouts/` | 内置的 `main`、`terminals`、`win98` 每次启动整份替换；`terminals-one-half-dark.json`、`main-mine.json` 由共享仓库提供 |
 
 其余的运行时产物不托管：
 
@@ -54,39 +54,21 @@ Linux 那份走 `run_onchange_before_14-herdr.sh.tmpl`，与 scrapling、dev-run
   `shared.json`、`data/`、`seen.json`、`installed.json`、`window.json`、`windows.json`
   —— 生成物或点击状态。`layouts/.state/<name>.json` 记的是尺寸、显示/隐藏与**主题选择**，
   文档原文是 don't edit those files。`mods/` 整个目录都不在源里：上游 mod 每次启动整份
-  替换，自定义的三个 mod 由 `run_after_16-herdr-mods.{sh,ps1}.tmpl` 从它们自己的
+  替换，自定义的五个 mod 由 `run_after_16-herdr-mods.{sh,ps1}.tmpl` 从它们自己的
   仓库装（见下）；`mods/<name>/gpui-kit.d.ts`（每次启动重写）与 `jsconfig.json`（首次生成）由 app 写
 
-受管文件由程序回写：Herdr app 的 Settings 与主题选择器写 `settings.json` 和 `layouts/.state/`。
-所以 `chezmoi apply` 覆盖掉 GUI 里的改动是正常现象——**要留下的设置必须写回源**：在 GUI 里
-试好后跑 `chezmoi add`，或者直接改源再 apply。保存即热重载，不用重启。
-
-源路径：
-
-```
-dot_config/herdr-app/settings.json.tmpl
-  → ~/.config/herdr-app/settings.json                  (三平台)
-
-dot_config/herdr-app/themes/one-half-dark.json
-  → ~/.config/herdr-app/themes/one-half-dark.json      (三平台)
-
-dot_config/herdr-app/layouts/terminals-one-half-dark.json
-  → ~/.config/herdr-app/layouts/terminals-one-half-dark.json   (三平台)
-
-dot_config/herdr-app/layouts/main-mine.json
-  → ~/.config/herdr-app/layouts/main-mine.json         (三平台)
-
-```
+三端都由 `dot_config/herdr-app/settings.json.tmpl` 生成 `~/.config/herdr-app/settings.json`。
+要保留在 Herdr Settings 中改过的偏好，请同步修改模板。主题选择器写入的
+`layouts/.state/` 由应用自己管理，安装脚本会保留这些选择。
 
 `main-mine` 是 `main` 的 clone，把 sidebar 的 spaces/agents 指向 `sidebar-spaces`、
 `sidebar-agents` 两个 mod。当前用哪份 layout 记在 `shared.json`（点击状态），不归源管，
 但 `run_after_16-herdr-mods.{sh,ps1}.tmpl` 会在第一次 apply 时把它从 `main` 补成
 `main-mine`（见下），所以新机器不用再手动切。
 
-## Sidebar mods：真源在它们自己的仓库
+## 共享模块、布局与主题
 
-`main-mine` 用到的四个共享 mod 来自
-[jwu/herdr-sidebar-mods](https://github.com/jwu/herdr-sidebar-mods)：
+[jwu/herdr-sidebar-mods](https://github.com/jwu/herdr-sidebar-mods) 统一维护五个模块、两个布局和一个主题。
 
 | Mod | 作用 |
 | --- | --- |
@@ -94,19 +76,23 @@ dot_config/herdr-app/layouts/main-mine.json
 | `sidebar-agents` | 状态图标前置、2px 行距、同样的紫色选中 |
 | `pane-header` | pane 标题、可复制的终端 ID、工作目录和 Send back 按钮 |
 | `sheet-tabs-mine` | `main-mine` 的标签栏 |
+| `sidebar-workspace-status` | 左下角的机器名或 IP、Git 分支和 Herdr 设置入口 |
 
-左下角的 `sidebar-workspace-status` 由 dotfiles 随布局一起部署，显示当前工作区的机器或 IP、Git 分支和 Herdr 设置入口。
+`.chezmoidata.toml` 中的 `herdr.mods` 和 `herdr.files` 列出两端同步的目录与文件。
+除上面的模块外，脚本还安装 `layouts/main-mine.json`、`layouts/terminals-one-half-dark.json`
+和 `themes/one-half-dark.json`。同名文件的本地修改会被覆盖，个人变体请另存为其他名字。
+`settings.json.tmpl` 留在 dotfiles 中，`main-mine` 跟随全局主题。
 
 机器装哪个版本由 `.chezmoidata.toml` 的 `herdr.sidebarModsRev` 决定，默认 `main`：
 每次 apply 都从 `codeload.github.com/jwu/herdr-sidebar-mods/tar.gz/<REV>` 取一次包，
 所以 push 之后下一次 apply 就跟上，几台机器始终同版。`run_after_16-herdr-mods.sh.tmpl`
-管 macOS / Linux，`run_after_16-herdr-mods.ps1.tmpl` 管 Windows；两者解开后落到
-`~/.config/herdr-app/mods/`。解包后比较四个共享 mod 目录，内容一致就跳过安装。
+管 macOS / Linux，`run_after_16-herdr-mods.ps1.tmpl` 管 Windows；两者都先检查归档是否包含全部资源，再逐项更新
+`~/.config/herdr-app/` 下有变化的模块和文件。比较模块时跳过 Herdr 自动生成的 `gpui-kit.d.ts` 和 `jsconfig.json`。
 成功取包后仍会清理早先的 `spaces-mine` / `agents-mine`。headless 机器跳过（没有窗口可画）。
 
 用 `run_` 而不是 `run_onchange_`：onchange 只在模板内容变化时执行，跟 `main` 就再也
 不会重跑。代价是每次 apply 走一次网络（curl `--connect-timeout 10 --max-time 90`）；
-连不上时脚本保留已装的副本、只打一行警告，apply 照常完成。想钉住某一版，把
+连不上或归档缺少资源时，已有完整安装的机器会保留副本并提示警告，首次安装会报错。想钉住某一版，把
 `sidebarModsRev` 填成 SHA 即可，机制不变。
 
 不用 `github.com/.../archive/<REV>.tar.gz`：它只回一个 302，而某些网络下
@@ -125,7 +111,7 @@ PATH 上有 `pwsh` 就用它，否则回退到系统自带的 `powershell.exe 5.
 半截空文件，脚本抛 `tar exited 2`。所以两边都写死成
 `Join-Path $env:SystemRoot 'System32\{curl,tar}.exe'`。
 
-改 mod 的流程：在 `jwu/herdr-sidebar-mods` 里改、push，之后任意机器下一次
+修改模块、布局或主题的流程：在 `jwu/herdr-sidebar-mods` 里改、push，之后任意机器下一次
 `chezmoi apply` 就装上那一版，不必再动本仓库。想立刻生效又不想跑整个 apply，可以
 只渲染并执行这个脚本：
 
@@ -134,8 +120,8 @@ cd ~/bin/dotfiles
 chezmoi execute-template < run_after_16-herdr-mods.sh.tmpl | bash
 ```
 
-本机正在开发这一版时，直接把仓库里的 `mods/sidebar-*` 和 `mods/pane-header` cp 到
-`~/.config/herdr-app/mods/` 覆盖即可；下一次 apply 会用远端 `main` 把本地覆盖回去。
+本地开发时可从共享仓库运行 `sh scripts/install.sh` 更新模块。它保留同名布局和主题，
+要预览有改动的布局或主题，可将文件另存为新名字。下一次 apply 会同步远端的受管文件。
 
 ## 让 layout 自己切过去
 
@@ -144,7 +130,7 @@ chezmoi execute-template < run_after_16-herdr-mods.sh.tmpl | bash
 改动，`chezmoi diff` 也永远非空。代价是源里没有声明式的位置说「这台机器用 `main-mine`」，
 新机器就停在 app 默认的 `main`，定制侧栏看起来像没装。
 
-两个 mod 脚本在拉包之前先补这一次：`shared.json` 存在、`layout` 为 `main`、且
+两个安装脚本在资源安装成功后初始化一次：`shared.json` 存在、`layout` 为 `main`、且
 `~/.local/state/herdr-sidebar-mods/layout-initialized` 不存在时，把 `layout` 改成
 `main-mine` 并建标记。窗口正开着时还会走 `herdr-app do layout.switch`，否则它内存里的
 `main` 会把文件盖回去。标记保证只做一次——之后你在 GUI 里切到 `terminals`、`win98` 或切回
@@ -206,7 +192,7 @@ chezmoi execute-template < run_after_16-herdr-mods.sh.tmpl | bash
 `one-half-dark.json` 比 Ghostty 那份多一段 `colors`，让 Herdr app 的面板（侧栏、标题栏、
 popover）也跟着 One Dark。
 
-改主题颜色保存即热重载。GUI 里改完要 `chezmoi add` 回源，否则下一次 apply 会覆盖。
+改主题颜色保存即热重载。共享主题的修改请提交到 `jwu/herdr-sidebar-mods`。
 
 ### 内置 layout 与 `terminals-one-half-dark`
 

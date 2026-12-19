@@ -1,16 +1,13 @@
 {{ if eq .chezmoi.os "windows" -}}
 #Requires -Version 5.1
-# The sidebar mods for the Herdr app live in their own public repository
-# (jwu/herdr-sidebar-mods); this script installs the ref in .chezmoidata.toml on
-# every apply, so `main` keeps each machine on the latest push and a SHA pins
-# one. The bash installer reads the same value. The layout that points at them
-# is dot_config/herdr-app/layouts/. See docs/herdr.md.
+# Install the shared Herdr bundle on every apply. See docs/herdr.md.
 $ErrorActionPreference = 'Stop'
 
 $rev = '{{ .herdr.sidebarModsRev }}'
-$mods = Join-Path $HOME '.config\herdr-app\mods'
-$names = @('sidebar-spaces', 'sidebar-agents', 'pane-header', 'sheet-tabs-mine')
-$installed = Join-Path $mods 'sidebar-agents\main.js'
+$root = Join-Path $HOME '.config\herdr-app'
+$mods = Join-Path $root 'mods'
+$names = @('{{ .herdr.mods | join "', '" }}')
+$files = @('{{ .herdr.files | join "', '" }}')
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('herdr-mods-' + [guid]::NewGuid().ToString('N'))
 
 # Git for Windows puts GNU tar ahead of the inbox one on PATH, and GNU tar reads
@@ -18,10 +15,103 @@ $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('herdr-mods-' + [guid]::NewG
 $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 
-# shared.json is the app's click state, so the layout cannot live in the source
-# tree. Seed it once instead: without this a new machine stays on the built-in
-# `main` and the modded sidebar looks missing. The marker keeps later applies
-# from undoing a layout the user picked by hand. See docs/herdr.md.
+function Test-Bundle($base) {
+  foreach ($name in $names) {
+    foreach ($file in @('main.js', 'mod.json')) {
+      if (-not (Test-Path -LiteralPath (Join-Path $base "mods/$name/$file") -PathType Leaf)) { return $false }
+    }
+  }
+  foreach ($file in $files) {
+    if (-not (Test-Path -LiteralPath (Join-Path $base $file) -PathType Leaf)) { return $false }
+  }
+  return $true
+}
+
+function Test-SameDirectory($source, $destination) {
+  if (-not (Test-Path -LiteralPath $destination -PathType Container)) { return $false }
+
+  # Herdr generates editor files even when the archive omits them.
+  $generated = @('gpui-kit.d.ts', 'jsconfig.json')
+  $sourceEntries = @(Get-ChildItem -LiteralPath $source -Force | Where-Object { $_.Name -notin $generated })
+  $destinationEntries = @(Get-ChildItem -LiteralPath $destination -Force | Where-Object { $_.Name -notin $generated })
+  if ($sourceEntries.Count -ne $destinationEntries.Count) { return $false }
+
+  foreach ($entry in $sourceEntries) {
+    $other = Join-Path $destination $entry.Name
+    if ($entry.PSIsContainer) {
+      if (-not (Test-SameDirectory $entry.FullName $other)) { return $false }
+    }
+    elseif (-not (Test-Path -LiteralPath $other -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $entry.FullName).Hash -ne (Get-FileHash -LiteralPath $other).Hash) {
+      return $false
+    }
+  }
+  return $true
+}
+
+$stage = 'fetch'
+try {
+  New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+  $archive = Join-Path $tmp 'mods.tar.gz'
+
+  # curl.exe and tar.exe ship with Windows 10 1803+; the bootstrap needs curl
+  # anyway. Resolved from System32 above: PATH order is not reliable here.
+  # codeload serves the archive directly; github.com/.../archive/... only 302s
+  # to it, and that first hop is blocked on some networks. See docs/herdr.md.
+  # This runs on every apply, so a slow network must not hold the apply for long.
+  & $curl -fsSL --connect-timeout 10 --max-time 90 "https://codeload.github.com/jwu/herdr-sidebar-mods/tar.gz/$rev" -o $archive
+  if ($LASTEXITCODE -ne 0) { throw "curl exited $LASTEXITCODE" }
+  & $tar -xzf $archive -C $tmp
+  if ($LASTEXITCODE -ne 0) { throw "tar exited $LASTEXITCODE" }
+
+  $stage = 'archive'
+  $src = Join-Path $tmp "herdr-sidebar-mods-$rev"
+  if (-not (Test-Bundle $src)) {
+    if (Test-Bundle $root) {
+      Write-Warning "herdr: incomplete bundle at $rev, keeping the installed copy"
+      return
+    }
+    throw "herdr: incomplete bundle at $rev"
+  }
+
+  # Names these replaced before they moved to the shared repository.
+  foreach ($name in @('spaces-mine', 'agents-mine')) {
+    $old = Join-Path $mods $name
+    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
+  }
+
+  New-Item -ItemType Directory -Force -Path $mods | Out-Null
+  foreach ($name in $names) {
+    $source = Join-Path $src "mods/$name"
+    $dest = Join-Path $mods $name
+    if (Test-SameDirectory $source $dest) { continue }
+    if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+    Copy-Item -LiteralPath $source -Destination $dest -Recurse -Force
+    Write-Host "installed $name at $rev"
+  }
+  foreach ($file in $files) {
+    $source = Join-Path $src $file
+    $dest = Join-Path $root $file
+    if ((Test-Path -LiteralPath $dest -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $source).Hash -eq (Get-FileHash -LiteralPath $dest).Hash) { continue }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+    Copy-Item -LiteralPath $source -Destination $dest -Force
+    Write-Host "installed $file at $rev"
+  }
+}
+catch {
+  # Offline: an installed copy stays as it is, and the apply still finishes.
+  if ($stage -eq 'fetch' -and (Test-Bundle $root)) {
+    Write-Warning "herdr sidebar mods: could not fetch $rev ($($_.Exception.Message)), keeping the installed copy"
+    return
+  }
+  throw
+}
+finally {
+  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# Seed only after the layout and its dependencies exist.
 $state = Join-Path $HOME '.local\state\herdr-sidebar-mods'
 $mark = Join-Path $state 'layout-initialized'
 $shared = Join-Path $HOME '.config\herdr-app\shared.json'
@@ -46,86 +136,5 @@ if (-not (Test-Path -LiteralPath $mark) -and (Test-Path -LiteralPath $shared)) {
   catch {
     Write-Warning "herdr sidebar mods: could not seed the layout ($($_.Exception.Message))"
   }
-}
-
-function Test-SameDirectory($source, $destination) {
-  if (-not (Test-Path -LiteralPath $destination -PathType Container)) { return $false }
-
-  $sourceEntries = @(Get-ChildItem -LiteralPath $source -Force)
-  $destinationEntries = @(Get-ChildItem -LiteralPath $destination -Force)
-  if ($sourceEntries.Count -ne $destinationEntries.Count) { return $false }
-
-  foreach ($entry in $sourceEntries) {
-    $other = Join-Path $destination $entry.Name
-    if ($entry.PSIsContainer) {
-      if (-not (Test-SameDirectory $entry.FullName $other)) { return $false }
-    }
-    elseif (-not (Test-Path -LiteralPath $other -PathType Leaf) -or
-        (Get-FileHash -LiteralPath $entry.FullName).Hash -ne (Get-FileHash -LiteralPath $other).Hash) {
-      return $false
-    }
-  }
-  return $true
-}
-
-# Which step failed decides whether an installed copy may stay: a network
-# failure is waited out, a broken archive is not.
-$stage = 'fetch'
-try {
-  New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-  $archive = Join-Path $tmp 'mods.tar.gz'
-
-  # curl.exe and tar.exe ship with Windows 10 1803+; the bootstrap needs curl
-  # anyway. Resolved from System32 above: PATH order is not reliable here.
-  # codeload serves the archive directly; github.com/.../archive/... only 302s
-  # to it, and that first hop is blocked on some networks. See docs/herdr.md.
-  # This runs on every apply, so a slow network must not hold the apply for long.
-  & $curl -fsSL --connect-timeout 10 --max-time 90 "https://codeload.github.com/jwu/herdr-sidebar-mods/tar.gz/$rev" -o $archive
-  if ($LASTEXITCODE -ne 0) { throw "curl exited $LASTEXITCODE" }
-  & $tar -xzf $archive -C $tmp
-  if ($LASTEXITCODE -ne 0) { throw "tar exited $LASTEXITCODE" }
-
-  $stage = 'archive'
-  $src = Join-Path $tmp "herdr-sidebar-mods-$rev\mods"
-  foreach ($name in $names) {
-    if (-not (Test-Path -LiteralPath (Join-Path $src "$name\main.js"))) {
-      throw "archive is missing $name/main.js"
-    }
-  }
-
-  # Names these replaced before they moved to the shared repository.
-  foreach ($name in @('spaces-mine', 'agents-mine')) {
-    $old = Join-Path $mods $name
-    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
-  }
-
-  $upToDate = $true
-  foreach ($name in $names) {
-    if (-not (Test-SameDirectory (Join-Path $src $name) (Join-Path $mods $name))) {
-      $upToDate = $false
-      break
-    }
-  }
-  if ($upToDate) { return }
-
-  New-Item -ItemType Directory -Force -Path $mods | Out-Null
-  foreach ($name in $names) {
-    $dest = Join-Path $mods $name
-    if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
-    Copy-Item -LiteralPath (Join-Path $src $name) -Destination $dest -Recurse -Force
-  }
-
-  Write-Host "installed sidebar mods at $rev"
-}
-catch {
-  # Offline: an installed copy stays as it is, and the apply still finishes.
-  if ($stage -eq 'fetch' -and (Test-Path -LiteralPath $installed)) {
-    Write-Warning "herdr sidebar mods: could not fetch $rev ($($_.Exception.Message)), keeping the installed copy"
-    return
-  }
-  throw
-}
-finally {
-  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 {{ end -}}

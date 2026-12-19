@@ -5,3 +5,5 @@
 # keeps them on the latest push, a SHA pins one. Both the bash and the
 # PowerShell installer read it. See docs/herdr.md.
 sidebarModsRev = "main"
+mods = ["sidebar-spaces", "sidebar-agents", "pane-header", "sheet-tabs-mine", "sidebar-workspace-status"]
+files = ["themes/one-half-dark.json", "layouts/terminals-one-half-dark.json", "layouts/main-mine.json"]
