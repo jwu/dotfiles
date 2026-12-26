@@ -320,7 +320,11 @@ git 先读 XDG 那份、再读 `~/.gitconfig`，后者覆盖前者，所以个�
 拿到一份能开箱用的配置，本机后来被 pi 改成什么样，都不会在下次 apply 时被抹掉。
 
 代价是源与磁盘会漂移，所以跨机器必须一致的那几个键另走一条**字段级**通道：
-`run_after_55-pi-settings-sync.sh.tmpl` 每次 apply 渲染 `create_settings.json.tmpl`，把
+Windows 用 `run_after_55-pi-settings-sync.ps1.tmpl` 在每次 apply 时通过 Node.js 同步
+`create_settings.json.tmpl` 的完整 `packages` 列表，保留其他本机设置。已有机器只靠 `create_`
+会漏掉新扩展，也会继续加载已替换的包。更新后在 Herdr 终端重启 Pi，让它加载 `hc_subagent`。
+
+macOS / Linux 的 `run_after_55-pi-settings-sync.sh.tmpl` 每次 apply 渲染 `create_settings.json.tmpl`，把
 `$schema`、`packages`、`defaultTools`、`theme`、`tuiMode`、`quietStartup`、
 `defaultProjectTrust`、`hideThinkingBlock`、`codemode.inlineBudget` 合并进已存在的文件。
 `skills` 只合并三条 `-~/.agents/skills/…/SKILL.md` 排除规则，并替换当前用户旧的绝对路径写法。
@@ -351,7 +355,7 @@ Linux / macOS / Windows 共用一份（见「脚本层」）。
 `orca-titlebar-spinner.ts` 各写入一条以 `-~/` 开头的规则。加载器仅在
 `ORCA_STRUCTURED_SESSION` 或 `ORCA_TERMINAL_HANDLE` 有值时导入已排除的原文件。
 Orca 继续维护原文件。首次安装 pi-config 后再同步一次才启用隔离。加载器缺失时再次同步会撤销
-这三条规则，恢复默认发现。Windows 没有此同步脚本，保持默认发现。
+这三条规则，恢复默认发现。Windows 只同步 `packages`，保持默认发现。
 
 `packages` 中的 `npm:@johnnywu/pi-config` 提供扩展，pi 安装发布包时
 也会安装其依赖 `@johnnywu/pi-agent-profiles`。日常用 `pi update --all` 一起更新 pi 与扩展包。

@@ -1,0 +1,26 @@
+{{ if eq .chezmoi.os "windows" -}}
+$ErrorActionPreference = 'Stop'
+$settings = Join-Path $HOME '.pi\agent\settings.json'
+if (-not (Test-Path -LiteralPath $settings -PathType Leaf)) { exit 0 }
+if (-not (Get-Command node.exe -ErrorAction SilentlyContinue)) {
+  Write-Warning 'pi settings: Node.js unavailable, packages not synced'
+  exit 0
+}
+
+# Preserve nested Pi settings without PowerShell JSON conversion.
+@'
+const fs = require('node:fs');
+const path = process.argv[2];
+const packages = {{ (includeTemplate "private_dot_pi/private_agent/create_settings.json.tmpl" . | fromJson).packages | mustToJson }};
+const settings = JSON.parse(fs.readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+if (!settings || typeof settings !== 'object' || Array.isArray(settings) || !Array.isArray(packages)) {
+  throw new Error('Invalid Pi settings or package list');
+}
+if (JSON.stringify(settings.packages) !== JSON.stringify(packages)) {
+  settings.packages = packages;
+  fs.writeFileSync(path, JSON.stringify(settings, null, 2));
+  console.log('    pi settings: synced packages');
+}
+'@ | & node.exe - $settings
+exit $LASTEXITCODE
+{{ end -}}
