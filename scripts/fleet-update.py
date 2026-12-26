@@ -18,6 +18,8 @@ from threading import Lock
 
 STEPS = ("dotfiles", "pi", "magpie", "herdr", "tailscale")
 EXCLUDED = {"martin-vps", "martin-vps-us"}
+SKIP_PI = {"aliyun-ecs-sz", "hostinger-vps-us"}
+SUCCESS = {"OK", "ABSENT", "READY", "SKIPPED"}
 DIRECTORY = Path(__file__).resolve().parent
 OUTPUT_LOCK = Lock()
 
@@ -119,6 +121,10 @@ def update_machine(machine, options):
             command = "sh -s"
             source = DIRECTORY / "fleet-update.sh"
             setup = f"mode={options.mode}\nproxy=http://127.0.0.1:{options.remote_port}\n"
+            if name in SKIP_PI:
+                setup += "skip_pi=1\n"
+            if name == "mistisland-ecs-sz":
+                setup += "files_only=1\n"
         else:
             loader = "& ([ScriptBlock]::Create([Console]::In.ReadToEnd()))"
             encoded = base64.b64encode(loader.encode("utf-16le")).decode("ascii")
@@ -146,7 +152,7 @@ def update_machine(machine, options):
             log(f"[{name}] Checking whether the NAS fallback applies")
             return update_without_forwarding(ssh, options, name, results)
         log(f"[{name}] SSH exit {status}")
-        if status and all(value in {"OK", "ABSENT", "READY"} for value in results.values()):
+        if status and all(value in SUCCESS for value in results.values()):
             results["ssh"] = f"EXIT {status}"
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, tarfile.TarError) as error:
         log(f"[{name}] {error}")
@@ -189,7 +195,7 @@ def main():
     log("\nMachine | " + " | ".join(STEPS))
     for name, result in zip(names, results):
         log(f"{name} | " + " | ".join(result[step] for step in STEPS) + (f" | SSH {result['ssh']}" if "ssh" in result else ""))
-    return int(any(value not in {"OK", "ABSENT", "READY"} for result in results for value in result.values()))
+    return int(any(value not in SUCCESS for result in results for value in result.values()))
 
 
 if __name__ == "__main__":

@@ -118,6 +118,11 @@ python3 scripts/fleet-update.py --apply macbook-m5 khadas.win11
 chezmoi 遇到本机文件冲突会报告错误，其他步骤仍会继续。Magpie 按它自己的更新流程等待正在处理的请求结束。
 Tailscale 按平台走各自的更新渠道，权限和 Arch 系统包的处理见 [Tailscale 更新](docs/tailscale.md#批量更新)。
 
+`aliyun-ecs-sz` 和 `hostinger-vps-us` 的 Pi 步骤显示 `SKIPPED`，其他组件照常更新。
+这两台机器的 `~/.config/chezmoi/chezmoi.toml` 还在 `[data]` 下设置了 `skipPi = true`，
+防止 apply 再安装 Pi 或同步其设置。`mistisland-ecs-sz` 使用普通用户安装的 Git 和 chezmoi，
+批量更新时用 `chezmoi apply --exclude=scripts` 同步配置，跳过开发环境安装脚本。
+
 代理用每次 SSH 连接的临时转发，可用 `--proxy-port` 改本机端口。若 Linux NAS 禁止反向转发，
 且没有安装 chezmoi、Pi 和 Magpie，脚本通过本机代理下载、核验并转交官方 Herdr Core 二进制。
 NAS 上的 Tailscale 更新使用 NAS 自身的网络。Windows 需要 PowerShell 7。组件缺失显示 `ABSENT`，

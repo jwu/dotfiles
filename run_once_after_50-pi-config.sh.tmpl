@@ -1,4 +1,4 @@
-{{ if ne .chezmoi.os "windows" -}}
+{{ if and (ne .chezmoi.os "windows") (not (index . "skipPi")) -}}
 #!/bin/bash
 # pi CLI plus the pi-config checkout.
 #

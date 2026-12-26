@@ -1,5 +1,5 @@
 export PATH="$HOME/.pi/agent/bin:$HOME/.local/bin:$HOME/bin:$HOME/.cargo/bin:$HOME/.bun/bin:/opt/homebrew/bin:$PATH"
-if ! command -v pi >/dev/null 2>&1; then
+if [ "${skip_pi:-0}" != 1 ] && ! command -v pi >/dev/null 2>&1; then
     for node_bin in "$HOME"/.nvm/versions/node/*/bin; do
         if [ -x "$node_bin/pi" ]; then PATH="$node_bin:$PATH"; fi
     done
@@ -23,7 +23,8 @@ update_dotfiles() {
     git -C "$source_dir" merge --ff-only refs/remotes/origin/main || return
     chezmoi diff --include=files >/dev/null || return
     chezmoi status --include=files || return
-    chezmoi apply --keep-going --error-on-conflict --no-tty
+    if [ "${files_only:-0}" = 1 ]; then set -- --exclude=scripts; fi
+    chezmoi apply --keep-going --error-on-conflict --no-tty "$@"
     status=$?
     chezmoi status --include=files
     return "$status"
@@ -152,7 +153,11 @@ if [ -z "$magpie" ] && [ -x /Applications/Magpie.app/Contents/MacOS/magpie ]; th
     magpie=/Applications/Magpie.app/Contents/MacOS/magpie
 fi
 run_step dotfiles "$(command -v chezmoi)"
-run_step pi "$(command -v pi)"
+if [ "${skip_pi:-0}" = 1 ]; then
+    printf 'FLEET_RESULT pi SKIPPED\n'
+else
+    run_step pi "$(command -v pi)"
+fi
 run_step magpie "$magpie"
 run_step herdr "$(command -v herdr-core)"
 tailscale=$(find_tailscale)
