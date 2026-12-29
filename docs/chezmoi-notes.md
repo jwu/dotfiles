@@ -208,7 +208,7 @@ sourceDir = "/Users/<user>/bin/dotfiles"
 | --- | --- |
 | `~/.config/waybar/waybar-niri-windows.so{,.version}` | `scripts/` 里源码的编译产物 |
 | `~/.local/bin/gpu-watch` | `scripts/gpu-watch.c` 的编译产物 |
-| `~/.local/bin/gh`、`~/.local/bin/bluetuith` | 下载的独立二进制 |
+| `~/.local/bin/gh`、`~/.local/bin/bluetuith`、`~/.local/bin/lightpanda` | 下载的独立二进制 |
 | `~/.local/bin/steam-progress` | 一次性调试脚本（无 shebang，绑 Steam 的日志格式） |
 | `~/.local/share/applications/*.desktop` | Steam 等游戏启动器生成 |
 | `*.bak.2026*` | 旧 `configs` 仓库的 `install.sh` 留下的备份（`~/.config/**` 与 `~/.local/bin/` 里各有几十个） |
