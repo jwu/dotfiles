@@ -172,6 +172,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", dest="mode", action="store_const", const="check", help="probe SSH, proxy and installed tools")
     mode.add_argument("--apply", dest="mode", action="store_const", const="apply", help="run all five updates")
+    parser.add_argument("--reload", action="store_true", help="preview or reload idle Pi sessions on selected machines after Pi succeeds")
     parser.set_defaults(mode="check")
     parser.add_argument("--proxy-port", type=port, default=7890, help="local HTTP proxy port (default: 7890)")
     parser.add_argument("--remote-port", type=port, default=17897, help="temporary remote loopback port (default: 17897)")
@@ -195,7 +196,15 @@ def main():
     log("\nMachine | " + " | ".join(STEPS))
     for name, result in zip(names, results):
         log(f"{name} | " + " | ".join(result[step] for step in STEPS) + (f" | SSH {result['ssh']}" if "ssh" in result else ""))
-    return int(any(value not in SUCCESS for result in results for value in result.values()))
+    failed = any(value not in SUCCESS for result in results for value in result.values())
+    if options.reload:
+        targets = [name for name, result in zip(names, results)
+                   if result["pi"] in {"READY", "OK"} and result["dotfiles"] in SUCCESS]
+        if targets:
+            reload_status = subprocess.call([sys.executable, str(DIRECTORY / "fleet-reload.py"),
+                                             "--" + options.mode, "--", *targets])
+            failed |= reload_status != 0
+    return int(failed)
 
 
 if __name__ == "__main__":

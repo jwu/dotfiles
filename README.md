@@ -128,6 +128,26 @@ Tailscale 按平台走各自的更新渠道，权限和 Arch 系统包的处理�
 NAS 上的 Tailscale 更新使用 NAS 自身的网络。Windows 需要 PowerShell 7。组件缺失显示 `ABSENT`，
 离线、失败或无法获得结果会让整个命令返回非零，可指定机器重试。
 
+### 批量重载空闲 Pi 会话
+
+```bash
+python3 scripts/fleet-reload.py --check                # 预览本机和已连接的远端
+python3 scripts/fleet-reload.py --apply                # 按预览规则重新检查并执行
+python3 scripts/fleet-reload.py --apply local macbook-m5
+python3 scripts/fleet-update.py --check --reload       # 只预览远端更新和重载
+python3 scripts/fleet-update.py --apply --reload       # 更新后重载对应远端
+```
+
+独立命令默认预览，排除 `martin-vps` 和 `martin-vps-us`。联动更新沿用更新命令的远端范围，
+只处理 Pi 探测或更新成功且 dotfiles 步骤未报错的机器。`/reload` 会刷新扩展、快捷键、技能、
+提示词、主题和上下文文件。升级 Pi 主程序后仍需重启进程。
+
+脚本只处理 Herdr 报告为 `idle` 或 `done` 的 Pi 会话。发起命令的会话、非空编辑框、
+停在历史消息的视图和无法辨认的界面都会跳过。识别依赖当前 pi-powerline 布局和英文提示。
+执行期间请避免同时操作目标终端。脚本分两次发送按键，先输入 `/reload`，复查命令补全、
+状态和轮次后才按回车。检查和按键之间仍有时间差。若中途变化，可能留下未提交的命令。
+`RELOADED` 表示看到了新的成功提示且轮次未变。`FAILED` 时先检查该终端，脚本不会自动重试。
+
 改完配置源、准备提交之前：
 
 ```bash
